@@ -1,0 +1,7 @@
+<Project>
+  <Target Name="CheckQueryModelReferences" BeforeTargets="CoreCompile;GenerateNuspec"
+          Condition="'$(MSBuildProjectName)' == 'DubUrl.QueryModel'">
+    <Error Condition="'@(PackageReference)' != '' Or '@(ProjectReference)' != ''"
+           Text="QueryModel must have zero references. Found @(PackageReference) @(ProjectReference)" />
+  </Target>
+</Project>
