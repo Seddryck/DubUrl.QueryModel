@@ -1,0 +1,90 @@
+name: Build and verify QueryModel
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: |
+            8.0.x
+            9.0.x
+            10.0.x
+      - uses: gittools/actions/gitversion/setup@7417b1089e2c7de93510f1901d656ddf60bb024f
+        with:
+          versionSpec: 6.6.0
+      - uses: gittools/actions/gitversion/execute@7417b1089e2c7de93510f1901d656ddf60bb024f
+        id: version
+      - name: Validate release identity
+        if: github.ref_type == 'tag'
+        env:
+          VERSION: ${{ steps.version.outputs.semVer }}
+        run: |
+          test "$GITHUB_REF_NAME" = "v$VERSION"
+          git merge-base --is-ancestor HEAD origin/main
+      - name: Build all frameworks
+        env:
+          VERSION: ${{ steps.version.outputs.semVer }}
+        run: |
+          dotnet restore DubUrl.QueryModel.sln
+          dotnet build -c Release --no-restore -p:Version="$VERSION"
+      - name: Test .NET 8, 9 and 10
+        run: |
+          dotnet test -c Release --no-build --collect:"XPlat Code Coverage" --logger trx --results-directory artifacts/results
+          test "$(find artifacts/results -name '*.trx' | wc -l)" = 3
+          test "$(find artifacts/results -maxdepth 2 -name coverage.cobertura.xml | wc -l)" = 3
+      - name: Pack and verify the consumer and negative fixtures
+        shell: pwsh
+        env:
+          VERSION: ${{ steps.version.outputs.semVer }}
+        run: |
+          dotnet pack DubUrl.QueryModel -c Release --no-build "-p:Version=$env:VERSION" -o artifacts/feed
+          $files = @(Get-ChildItem artifacts/feed/*.nupkg)
+          if ($files.Count -ne 1 -or $files[0].Name -cne "DubUrl.QueryModel.$env:VERSION.nupkg") { throw 'Unexpected package set' }
+          ./build/Verify-Package.ps1 -Package $files[0].FullName -TestGuards
+      - uses: actions/upload-artifact@v7
+        with:
+          name: query-model
+          path: artifacts/feed/*.nupkg
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        with:
+          name: test-results
+          path: artifacts/results/
+          if-no-files-found: error
+
+  publish:
+    needs: verify
+    if: github.repository == 'Seddryck/DubUrl.QueryModel' && github.event_name == 'push' && github.ref_type == 'tag' && vars.ENABLE_NUGET_PUBLISHING == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: query-model
+          path: feed
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841
+        id: nuget
+        with:
+          user: ${{ vars.NUGET_USER || 'Seddryck' }}
+      - name: Publish the verified package
+        env:
+          NUGET_API_KEY: ${{ steps.nuget.outputs.NUGET_API_KEY }}
+        run: dotnet nuget push "feed/DubUrl.QueryModel.${GITHUB_REF_NAME#v}.nupkg" --source https://api.nuget.org/v3/index.json --api-key "$NUGET_API_KEY"

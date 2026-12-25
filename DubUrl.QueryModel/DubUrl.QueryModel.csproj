@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsPackable>true</IsPackable>
+    <PackageId>DubUrl.QueryModel</PackageId>
+    <Description>Immutable scalar expressions, predicates and single-source queries for .NET.</Description>
+    <PackageTags>database;query;expressions;predicates</PackageTags>
+    <PackageIcon>icon/DubUrl-icon-128.png</PackageIcon>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="../misc/icon/DubUrl-icon-128.png" Pack="true" PackagePath="icon/" />
+    <None Include="../README.md" Pack="true" PackagePath="/" />
+  </ItemGroup>
+</Project>
