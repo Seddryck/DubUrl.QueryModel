@@ -27,9 +27,30 @@ Records compare by node type and value. Ordered collections compare element by e
 
 Supported scalars are string, char, bool, byte, sbyte, short, ushort, int, uint, long, ulong, decimal, double, float, Guid, DateOnly, TimeOnly, DateTime, DateTimeOffset and TimeSpan. Mutable objects, arrays and arbitrary structs are rejected. Only an untyped null uses object. A provider can further limit supported types.
 
-Upper, Lower and Length are unary portable identities. Use `Function.ForProvider` for operations with provider-specific meaning. Names never grant permission to execute SQL. A consumer must resolve or reject every operation.
+Upper, Lower, Trim and Length are unary portable identities. Use `Function.ForProvider` for operations with provider-specific meaning. Names never grant permission to execute SQL. A consumer must resolve or reject every operation.
 
 Ordinary comparisons preserve unknown. WHERE keeps only true rows, while a SQL CHECK can also accept unknown. `IsTrue` turns unknown into false before projection or negation. Membership requires a nonempty list of compatible literals and explicit MatchNull for null entries. Regex checks distinguish AllowNull and RejectNull. The template nodes retain null-safe equality, simple JSON paths, case-insensitive patterns with ! escapes, and UTC windows with inclusive starts and exclusive ends. Months and years clamp to the last valid calendar day.
+
+## Portable scalar operations
+
+```csharp
+var total = new Arithmetic(
+    new Arithmetic(new Column("amount"), ArithmeticOperator.Add, Literal.From(5m)),
+    ArithmeticOperator.Multiply, Literal.From(2m));
+var price = new ScalarConversion(new Column("raw"), ScalarType.Text, ScalarType.Decimal);
+var year = new Extract(new Column("created"), DatePart.Year);
+var prefix = new TextMatch(new Call(Function.Trim, new Column("name")),
+    TextMatchOperator.StartsWith, new Parameter("search"), TextComparison.IgnoreCase);
+```
+
+- Arithmetic preserves grouping and operand order. Null propagates. Division is fractional and a zero divisor returns null. Precision, rounding and overflow follow the engine's numeric types. Use values in range and exactly representable results when comparing across engines. A renderer without fractional division must reject it.
+- `Conditional` selects its first value only for a true predicate. Use compatible types for the two branches. This allows a translator to express a fallback for a null input.
+- Trim removes leading and trailing spaces, tabs and line breaks. Length includes trailing spaces. Both propagate null. Length counts Unicode characters according to the engine's character model. For example, `" a "` has length 3 before trimming and 1 afterwards. Supplementary characters may use two UTF-16 code units. Casing beyond ASCII depends on the engine's Unicode support.
+- TextMatch treats the entire search string literally, including `%`, `_` and `!`. An empty search matches every non-null text. Null yields unknown. Require case-sensitive matching or opt into case folding. For example, `"A_1"` contains `"a_"` only in ignore-case mode. The database's Unicode folding rules apply. Engines which collapse empty text to null cannot distinguish these inputs.
+- Extract returns an integer Gregorian year, month (1–12), day of month (1–31), hour (0–23), minute or second (0–59). Discard fractional seconds. Null propagates. Use the clock represented by the stored value. For example, the day of `2024-02-29T00:00:00+02:00` is 29, even though its UTC day is 28. Reject offset extraction when the stored offset is unavailable.
+- ScalarConversion declares both types and never accepts a SQL type name. Text can target a signed 32-bit integer, a decimal, a Boolean (true/false or 1/0), or an ISO date, time or local date-time. Use a period as the decimal separator and no grouping. Invalid or out-of-range values and null yield null. For example, `"12.5"` converts to a decimal and `"abc"` does not. Use at most 18 integral and 10 fractional digits for portable decimals. Decimal to integer truncates toward zero. Zero maps to false, other numbers to true. Booleans map to 1/0 or True/False. Integers can also become text or decimal, and date-time can become date or time. Check `ScalarConversion.Supports` for the model's pairs. Dialects must report unsupported conversions explicitly.
+
+The model is immutable and does not infer a column's type. The caller validates declared types before building the tree. Numeric limits, Unicode behavior and conversion support must be checked against the target provider.
 
 ## Analytical contexts
 
@@ -46,7 +67,7 @@ The [executable example](samples/Threshold.cs) models the analyzed expression `.
 | 101 | true | true | false |
 | null | unknown | false | true |
 
-The [Expressif translator tests](https://github.com/Seddryck/Expressif/tree/c549a06c84f64f15d44918eef51e98d5cca42b4e/Expressif.QueryModel.Testing) compare evaluation, SELECT and WHERE on both engines. Unknown fields, coercions and unsupported operators fail explicitly. Text length is unsupported in that translator because SQL Server LEN ignores trailing spaces. A matching name alone gives no equivalence guarantee.
+The [Expressif translator tests](https://github.com/Seddryck/Expressif.Sql/tree/main/Expressif.Sql.Testing) verify canonical translation. [Provider contract tests](https://github.com/Seddryck/DubUrl.Providers/blob/main/QA/DubUrl.Provider.QA/Query/QueryModelContract.cs) verify execution independently.
 
 ## Build and verify
 
@@ -56,7 +77,7 @@ Use the stable .NET 10 SDK, the .NET 8 and 9 runtimes and PowerShell 7. From the
 dotnet build -c Release
 dotnet test -c Release --no-build
 dotnet pack DubUrl.QueryModel -c Release --no-build -o artifacts/feed
-./build/Verify-Package.ps1 -Package artifacts/feed/DubUrl.QueryModel.0.1.0.nupkg -TestGuards
+./build/Verify-Package.ps1 -Package artifacts/feed/DubUrl.QueryModel.0.2.0.nupkg -TestGuards
 ```
 
 The check inspects evaluated references for each target, the restore graph and the package manifest and payload. It restores only the local package in an isolated consumer, checks the graph and runs the example for each target. Negative fixtures inject a private package reference, a project reference, a manifest dependency and a second assembly.

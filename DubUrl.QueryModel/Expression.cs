@@ -61,6 +61,7 @@ public sealed record Function
 
     public static Function Upper { get; } = new(nameof(Upper));
     public static Function Lower { get; } = new(nameof(Lower));
+    public static Function Trim { get; } = new(nameof(Trim));
     public static Function Length { get; } = new(nameof(Length));
 
     public static Function ForProvider(string provider, string name)
