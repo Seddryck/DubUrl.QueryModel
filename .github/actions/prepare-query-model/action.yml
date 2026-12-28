@@ -1,0 +1,15 @@
+name: Prepare the QueryModel candidate
+description: Pack this revision for a dependent pull request without publishing it.
+runs:
+  using: composite
+  steps:
+    - shell: pwsh
+      run: |
+        $ErrorActionPreference = 'Stop'
+        $project = Join-Path $env:GITHUB_ACTION_PATH '../../../DubUrl.QueryModel/DubUrl.QueryModel.csproj'
+        $feed = Join-Path $env:RUNNER_TEMP 'query-model-feed'
+        dotnet pack $project -c Release -o $feed -p:ContinuousIntegrationBuild=true
+        if ($LASTEXITCODE) { throw 'QueryModel candidate pack failed.' }
+        $sources = @($feed, $env:RestoreAdditionalProjectSources) | Where-Object { $_ }
+        "RestoreAdditionalProjectSources=$($sources -join ';')" >> $env:GITHUB_ENV
+        "QUERY_MODEL_FEED=$feed" >> $env:GITHUB_ENV

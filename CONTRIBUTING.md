@@ -14,7 +14,7 @@ The model accepts immutable data. Add tests for invalid input, equality, order a
 | Runners | One Ubuntu job builds and tests the portable managed library. No platform APIs or drivers require database or operating system jobs. |
 | Distribution | One AnyCPU NuGet package contains all three assemblies. There are no native assets, architecture, libc or RID variants. |
 | Inputs | The readme and icon are tracked. There are no generated prerequisites. The SDK supplies deterministic builds. Only the test project restores test tooling. |
-| Versions | GitVersion 6.6.0 calculates one version per commit. Local builds default to 0.1.0. |
+| Versions | GitVersion 6.6.0 calculates one version per commit. Local builds default to 0.2.0. |
 | Releases | A maintainer creates a matching v-prefixed tag on main history. Publishing requires NuGet trusted publishing and the repository variable ENABLE_NUGET_PUBLISHING set to true. Only the publish job receives identity-token permission. It downloads the validated artifact. |
 | Verification | The same script checks evaluated references, resolved libraries, manifest, exact payload, broken fixtures and a clean consumer before any release. |
 
